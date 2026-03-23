@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Baca dan Jawab: Telur Itik Puan Aina 🦆</title>
+    
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=Quicksand:wght@500&display=swap" rel="stylesheet">
+    
+    <style>
+        body { font-family: 'Quicksand', sans-serif; background-color: #FFDE59; margin: 0; overflow: hidden; transition: background-color 0.4s; }
+        
+        #reading-screen { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #FFDE59; display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 200; padding: 20px; box-sizing: border-box; }
+        .reading-box { background: white; max-width: 800px; padding: 40px; border-radius: 30px; border: 8px solid #FF5757; box-shadow: 0 15px 0 #e6b800; overflow-y: auto; max-height: 70vh; }
+        
+        #main-container { display: none; grid-template-columns: 1fr 1fr; height: 100vh; gap: 15px; padding: 15px; box-sizing: border-box; }
+
+        #reading-panel { background: white; border-radius: 25px; padding: 20px; overflow-y: auto; border: 6px solid #FF5757; box-shadow: 5px 5px 0 rgba(0,0,0,0.1); }
+        .passage-title { font-family: 'Fredoka One'; color: #FF5757; font-size: 26px; text-align: center; margin-bottom: 20px; text-transform: uppercase; }
+        .passage-content { font-size: 1.2rem; line-height: 1.6; color: #333; text-align: justify; }
+
+        #quiz-panel { display: flex; flex-direction: column; align-items: center; justify-content: start; gap: 10px; }
+        .stats-bar { background: #FF5757; color: white; padding: 10px 30px; border-radius: 20px; font-family: 'Fredoka One'; font-size: 23px; width: 80%; display: flex; justify-content: space-between; border: 4px solid white; }
+        
+        .video-wrapper { position: relative; width: 260px; height: 190px; border: 6px solid #333; border-radius: 25px; overflow: hidden; background: #000; }
+        #webcam { transform: rotateY(180deg); width: 100%; height: 100%; object-fit: cover; }
+        #output_canvas { position: absolute; left: 0; top: 0; transform: rotateY(180deg); width: 100%; height: 100%; }
+
+        .question-area { background: white; width: 90%; padding: 15px; border-radius: 25px; border: 4px dashed #ffb300; min-height: 120px; box-shadow: 0 6px 0 #e6b800; }
+        .question { font-size: 1.1rem; font-weight: bold; color: #444; margin-bottom: 10px; }
+        .options { display: flex; gap: 10px; justify-content: center; }
+        .opt { padding: 12px; border: 4px solid #ddd; border-radius: 20px; font-size: 0.85rem; width: 48%; background: #f9f9f9; font-weight: bold; }
+        
+        .correct-ans { border-color: #4CAF50 !important; background: #e8f5e9 !important; transform: scale(1.05); }
+        .wrong-ans { border-color: #FF5757 !important; background: #ffebee !important; animation: shake 0.4s; }
+        @keyframes shake { 0%, 100% {transform: translateX(0);} 25% {transform: translateX(-10px);} 75% {transform: translateX(10px);} }
+
+        #feedback { font-family: 'Fredoka One'; font-size: 26px; height: 35px; margin: 5px; }
+        .btn-start { margin-top: 25px; padding: 20px 50px; font-family: 'Fredoka One'; font-size: 24px; background: #4CAF50; color: white; border: none; border-radius: 50px; cursor: pointer; box-shadow: 0 8px 0 #2e7d32; transition: 0.2s; }
+        .btn-next { padding: 12px 40px; font-family: 'Fredoka One'; background: #4CAF50; color: white; border: none; border-radius: 50px; cursor: pointer; display: none; box-shadow: 0 5px 0 #2e7d32; }
+
+        #loading-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); display: none; flex-direction: column; justify-content: center; align-items: center; z-index: 300; color: white; }
+        .loader { border: 8px solid #f3f3f3; border-top: 8px solid #FF5757; border-radius: 50%; width: 50px; height: 50px; animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+
+<audio id="bgm" loop>
+    <source src="https://assets.mixkit.co/music/preview/mixkit-funny-and-cheerful-61.mp3" type="audio/mpeg">
+</audio>
+<audio id="snd-correct">
+    <source src="https://assets.mixkit.co/active_storage/sfx/2013/2013-preview.mp3" type="audio/mpeg">
+</audio>
+<audio id="snd-wrong">
+    <source src="https://assets.mixkit.co/active_storage/sfx/2018/2018-preview.mp3" type="audio/mpeg">
+</audio>
+
+<div id="reading-screen">
+    <div class="reading-box">
+        <div class="passage-title">Baca Dahulu Petikan Ini</div>
+        <div class="passage-content">
+            <p>Di sebuah kampung, Puan Aina menternak itik. Setiap pagi, beliau akan memberi makan dedak dan jagung kepada itik. Puan Aina juga menyediakan kolam kecil supaya itik dapat berenang.</p>
+            <p>Itik yang sihat akan cepat membesar dan menghasilkan telur yang banyak. Telur itik berbentuk lebih besar daripada telur ayam dan berwarna hijau kebiruan atau putih.</p>
+            <p>Telur itik sangat terkenal kerana boleh dibuat menjadi telur masin. Puan Aina akan membersihkan telur itik sebelum direndam di dalam air garam selama tiga hingga empat minggu untuk dijadikan telur masin.</p>
+            <p>Telur masin sedap dimakan bersama bubur nasi. Selain enak, telur masin mengandungi protein dan zat besi yang baik untuk kesihatan.</p>
+            <p>Penternakan itik ini bukan sahaja boleh dijadikan sebagai sumber makanan, malah dapat menambah pendapatan keluarga.</p>
+        </div>
+    </div>
+    <button class="btn-start" onclick="initQuiz()">SAYA DAH BACA DAN BERSEDIA MENJAWAB KUIZ</button>
+</div>
+
+<div id="loading-overlay">
+    <div class="loader"></div>
+    <p style="font-family: 'Fredoka One'; margin-top: 15px;">MENGHIDUPKAN KAMERA...</p>
+</div>
+
+<div id="main-container">
+    <div id="reading-panel">
+        <div class="passage-title">Telur Itik Puan Aina 🦆</div>
+        <div class="passage-content" style="font-size: 1.36rem;">
+            <p>Di sebuah kampung, Puan Aina menternak itik. Setiap pagi, beliau akan memberi makan dedak dan jagung kepada itik. Puan Aina juga menyediakan kolam kecil supaya itik dapat berenang.</p>
+            <p>Itik yang sihat akan cepat membesar dan menghasilkan telur yang banyak. Telur itik berbentuk lebih besar daripada telur ayam dan berwarna hijau kebiruan atau putih.</p>
+            <p>Telur itik sangat terkenal kerana boleh dibuat menjadi telur masin. Puan Aina akan membersihkan telur itik sebelum direndam di dalam air garam selama tiga hingga empat minggu untuk dijadikan telur masin.</p>
+            <p>Telur masin sedap dimakan bersama bubur nasi. Selain enak, telur masin mengandungi protein dan zat besi yang baik untuk kesihatan.</p>
+            <p>Penternakan itik ini bukan sahaja boleh dijadikan sebagai sumber makanan, malah dapat menambah pendapatan keluarga.</p>
+        </div>
+    </div>
+
+    <div id="quiz-panel">
+        <div class="stats-bar">
+            <span>⭐ Markah: <span id="score">0</span></span>
+            <span>⏱️ <span id="timer">0</span>s</span>
+        </div>
+
+        <div class="video-wrapper">
+            <video id="webcam" autoplay playsinline></video>
+            <canvas id="output_canvas"></canvas>
+        </div>
+
+        <div id="feedback"></div>
+
+        <div class="question-area">
+            <p class="question" id="q-text">Sedia untuk menjawab?</p>
+            <div class="options">
+                <div id="card-a" class="opt"><b>A (👍)</b><br><span id="txt-a">---</span></div>
+                <div id="card-b" class="opt"><b>B (👎)</b><br><span id="txt-b">---</span></div>
+            </div>
+        </div>
+
+        <button id="btn-next" class="btn-next" onclick="nextQuestion()">TERUSKAN ➡️</button>
+    </div>
+</div>
+
+<script>
+const quizData = [
+    { q: "Apakah makanan yang diberikan Puan Aina kepada itik?", a: "Dedak dan jagung", b: "Baja" },
+    { q: "Bagaimanakah saiz telur itik jika dibandingkan dengan telur ayam?", a: "Lebih besar", b: "Lebih kecil" },
+    { q: "Apakah warna telur itik?", a: "Hijau kebiruan atau putih", b: "Coklat" },
+    { q: "Bagaimanakah Puan Aina memproses telur masin?", a: "Rendam dalam air garam", b: "Salut dengan garam" },
+    { q: "Apakah khasiat utama yang terdapat dalam telur masin?", a: "Protein dan zat besi", b: "Vitamin" },
+    { q: "Selain sumber makanan, apakah kelebihan penternakan itik?", a: "Tambah pendapatan keluarga", b: "Stok makanan" }
+];
+
+let currentIdx = 0, score = 0, seconds = 0, timerActive = false, answered = false;
+const bgm = document.getElementById('bgm'), sndC = document.getElementById('snd-correct'), sndW = document.getElementById('snd-wrong');
+
+async function initQuiz() {
+    // Memulakan lagu sebaik sahaja butang ditekan (syarat pelayar web)
+    bgm.play().catch(e => console.log("Audio play failed", e));
+    bgm.volume = 0.15;
+
+    document.getElementById('loading-overlay').style.display = 'flex';
+
+    try {
+        await camera.start();
+        document.getElementById('reading-screen').style.display = 'none';
+        document.getElementById('loading-overlay').style.display = 'none';
+        document.getElementById('main-container').style.display = 'grid';
+        
+        timerActive = true;
+        setInterval(() => { if(timerActive) { seconds++; document.getElementById('timer').innerText = seconds; } }, 1000);
+        loadQuestion();
+    } catch (err) {
+        alert("Gagal mengakses kamera. Sila benarkan akses kamera.");
+        document.getElementById('loading-overlay').style.display = 'none';
+    }
+}
+
+function loadQuestion() {
+    if(currentIdx >= quizData.length) {
+        timerActive = false;
+        document.getElementById('quiz-panel').innerHTML = `
+            <div style="text-align:center; padding:50px;">
+                <h1 style="font-family:'Fredoka One'; color:#FF5757; font-size:40px;">TAMAT! 🏆</h1>
+                <p style="font-size:24px; font-weight:bold;">Markah: ${score}/60<br>Masa: ${seconds} saat</p>
+                <button onclick="location.reload()" style="padding:15px 40px; border-radius:50px; background:#4CAF50; color:white; border:none; cursor:pointer; font-family:'Fredoka One'; font-size:20px;">MAIN SEMULA 🔄</button>
+            </div>`;
+        return;
+    }
+    document.body.style.backgroundColor = "#FFDE59";
+    document.getElementById('q-text').innerText = (currentIdx + 1) + ". " + quizData[currentIdx].q;
+    document.getElementById('txt-a').innerText = quizData[currentIdx].a;
+    document.getElementById('txt-b').innerText = quizData[currentIdx].b;
+    document.getElementById('card-a').className = 'opt';
+    document.getElementById('card-b').className = 'opt';
+    document.getElementById('feedback').innerText = "";
+    document.getElementById('btn-next').style.display = "none";
+    answered = false;
+}
+
+function verify(choice) {
+    if(answered) return;
+    answered = true;
+    if(choice === 'a') {
+        score += 10; document.getElementById('score').innerText = score;
+        document.getElementById('card-a').classList.add('correct-ans');
+        document.getElementById('feedback').innerText = "BIJAK! 👍✨";
+        document.getElementById('feedback').style.color = "#2e7d32";
+        sndC.play();
+        document.body.style.backgroundColor = "#c8e6c9";
+    } else {
+        document.getElementById('card-b').classList.add('wrong-ans');
+        document.getElementById('feedback').innerText = "OPS! SALAH 👎";
+        document.getElementById('feedback').style.color = "#d32f2f";
+        sndW.play();
+        document.body.style.backgroundColor = "#ffcdd2";
+    }
+    setTimeout(() => { document.getElementById('btn-next').style.display = "block"; }, 600);
+}
+
+function nextQuestion() { currentIdx++; loadQuestion(); }
+
+const videoElement = document.getElementById('webcam');
+const canvasElement = document.getElementById('output_canvas');
+const canvasCtx = canvasElement.getContext('2d');
+
+function onResults(results) {
+    canvasCtx.save();
+    canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+    canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
+    if (results.multiHandLandmarks) {
+        for (const landmarks of results.multiHandLandmarks) {
+            drawConnectors(canvasCtx, landmarks, HAND_CONNECTIONS, {color: '#00FF00', lineWidth: 4});
+            if (!answered && timerActive) {
+                const thumbTip = landmarks[4].y, thumbIP = landmarks[3].y, indexBase = landmarks[5].y;
+                if (thumbTip < thumbIP && thumbTip < indexBase) verify('a'); 
+                else if (thumbTip > thumbIP && thumbTip > indexBase) verify('b');
+            }
+        }
+    }
+    canvasCtx.restore();
+}
+
+const hands = new Hands({ locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}` });
+hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.8, minTrackingConfidence: 0.8 });
+hands.onResults(onResults);
+
+const camera = new Camera(videoElement, {
+    onFrame: async () => { await hands.send({image: videoElement}); },
+    width: 640, height: 480
+});
+</script>
+</body>
+</html>
